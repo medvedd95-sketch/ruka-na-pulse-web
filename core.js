@@ -169,7 +169,7 @@ var PulseCore = (() => {
   }
   stampDay(r,correcting?'correctProgress':op,clock,u,previousStatus,correcting?{actual:original.metrics.map(m=>m.actual),count:original.count||0}:null);r.version++;r.updatedAt=clock.iso;Object.assign(original,r);return original;
  }
- function telegramChatId(value){let id=String(value??'').trim();assert(!id||/^[1-9]\d{0,15}$/.test(id)&&Number.isSafeInteger(Number(id)),'Укажите числовой Chat ID личного чата');return id}
+ function telegramChatId(value){let id=String(value??'').trim();assert(!id||/^-?[1-9]\d{0,15}$/.test(id)&&Number.isSafeInteger(Number(id)),'Укажите числовой Chat ID (для группы — с минусом)');return id}
  function telegramChatFields(w,old,value){let id=telegramChatId(value);if(id)assert(!w.members.some(x=>x!==old&&x.active&&x.telegramChatId===id),'Этот Chat ID уже используется сотрудником');return{telegramChatId:id,telegramVerified:!!id&&old?.telegramChatId===id&&old.telegramVerified===true}}
  function setTelegramChat(w,u,value){let m=w.members.find(x=>x.email===u.email&&x.active);assert(role(w,u)&&m,'Сотрудник недоступен');Object.assign(m,telegramChatFields(w,m,value));return{chatId:m.telegramChatId,verified:m.telegramVerified}}
  function visibleMember(m,r,u){if(canEditMembers(r)||m.email===u.email)return m;let copy={...m};delete copy.telegramChatId;delete copy.telegramVerified;return copy}
