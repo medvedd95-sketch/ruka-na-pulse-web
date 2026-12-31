@@ -84,3 +84,14 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .compact-summary .summary-progress{flex:0 0 66px;padding:0 4px 0 0}.compact-summary .summary-progress .gauge{width:61px;max-width:61px}.compact-summary .summary-progress .gaugeval{font-size:16px}
 .compact-summary .summary-stat{padding:3px 6px;min-width:50px}.compact-summary .summary-stat span{font-size:10px}.compact-summary .summary-stat strong{font-size:18px}
 .summary-person-date{flex-basis:100%;margin-left:0;justify-content:space-between;padding:1px 5px 0}.summary-person-date time{font-size:12px;margin-left:auto}.summary-person-date #person{width:auto;max-width:155px!important}}
+
+/* The compact bar keeps its width but restores a readable, larger gauge. */
+.today-page .compact-summary{min-height:88px}
+.compact-summary .summary-progress{flex:0 0 174px}
+.compact-summary .summary-progress .gauge{width:160px;max-width:160px}
+.compact-summary .summary-progress .gaugeval{font-size:35px}
+.stage-choice.selected.stage-waiting.day-ready{background:#16743b;color:#fff;border-color:#16743b}
+.stage-choice.selected.stage-waiting.day-ready .stage-mark{color:#16743b;border-color:#fff}
+.dashboard-task .badge.plan-done{background:#16743b;color:#fff;white-space:nowrap;font-size:12px;padding:4px 7px}
+.dashboard-task .report-inline{font-size:11px;padding:4px 7px}
+@media(max-width:700px){.today-page .compact-summary{min-height:74px}.compact-summary .summary-progress{flex:0 0 105px}.compact-summary .summary-progress .gauge{width:100px;max-width:100px}.compact-summary .summary-progress .gaugeval{font-size:24px}}

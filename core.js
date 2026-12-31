@@ -67,7 +67,7 @@ var PulseCore = (() => {
    return {...r,mode:taskMode(r),counterLabel:r.counterLabel||'Действия',reportRequested:wantsReport(r),status:v.status,metrics:v.metrics||r.metrics,count:v.count||0,note:v.note||'',dayReady:markForDay(r,date)||closed,forDate:date,dayActivity:v.events||[],dayAt:r.dayMarks?.[date]?.at||r.dayLog?.[date]?.at||(closed?r.submittedAt:''),dayReport:r.dayMarks?.[date]?.note||r.dayLog?.[date]?.note||v.note||'',dayEvidence:(r.evidence||[]).filter(e=>e.date?e.date===date:e.addedAt?.slice(0,10)===date||r.startDate===r.dueDate&&r.startDate===date)};
  }
  function percent(r){if(r.dayReady||finalDone(r))return 100;if(taskMode(r)!=='plan'||!r.metrics.length)return 0;return Math.min(99,Math.round(r.metrics.reduce((a,m)=>a+Math.min(1,m.actual/m.target),0)/r.metrics.length*100))}
- function late(r,clock){return !finalDone(r)&&r.status!=='cancelled'&&(r.dueDate+'T'+r.dueTime)<=(clock.date+'T'+clock.time)}
+ function late(r,clock){return !finalDone(r)&&!r.dayReady&&!markForDay(r,clock.date)&&r.status!=='cancelled'&&(r.dueDate+'T'+r.dueTime)<=(clock.date+'T'+clock.time)}
  function dueToday(r,date){return r.startDate<=date&&r.dueDate>=date}
  function periodRuns(w,u,r,date,clock){
   assert(validDate(date),'Неверная дата');let now=clock||{date};
@@ -90,9 +90,9 @@ var PulseCore = (() => {
    }
    if(Object.prototype.hasOwnProperty.call(data,'note'))r.note=str(data.note,2000);
  }
- function stampDay(r,op,clock,u,previousStatus){
+ function stampDay(r,op,clock,u,previousStatus,before){
    r.dayLog=r.dayLog||{};let old=r.dayLog[clock.date]||{},events=old.events||[];
-   if(op!=='progress'||previousStatus!==r.status)events.push({op,at:clock.localIso||clock.iso,by:u.email,status:r.status});
+   if(op!=='progress'||previousStatus!==r.status)events.push({op,at:clock.localIso||clock.iso,by:u.email,status:r.status,...(before?{before,after:{actual:r.metrics.map(m=>m.actual),count:r.count||0}}:{})});
    r.dayLog[clock.date]={status:r.status,at:clock.localIso||clock.iso,metrics:clone(r.metrics),count:r.count||0,note:r.note||'',events:events.slice(-100)};
  }
  function updateRun(w,u,id,op,data,clock){
@@ -100,31 +100,34 @@ var PulseCore = (() => {
   assert(key&&userCanSee(key,u,r),'Недостаточно прав');assert(Number(data.version)===r.version,'Задача уже изменена, обновите экран.');
   const actor=r.assignee===u.email||canManage(key);assert(actor&&r.startDate<=clock.date,'Задача ещё не началась');
   r.mode=taskMode(r);r.count=Number(r.count||0);r.dayMarks=r.dayMarks||{};r.evidence=r.evidence||[];
+  const closedToday=finalDone(r)&&r.submittedAt?.slice(0,10)===clock.date,correcting=closedToday&&op==='progress'&&['plan','actual'].includes(r.mode);
+  const reopenNow=()=>{r.status='work';r.submittedAt='';r.reviewedAt='';delete r.dayMarks[clock.date]};
+  if(closedToday&&r.mode==='once'&&['status','waitDay'].includes(op))reopenNow();
   if(op==='review'){
     assert(canManage(key)&&r.status==='review','Нет результата на проверке');assert(['accept','return'].includes(data.decision),'Неверное действие');r.status=data.decision==='accept'?'done':'work';r.reviewedAt=clock.localIso;r.reviewBy=u.email;r.reviewNote=str(data.note,1000);if(data.decision==='return')r.submittedAt='';
   }else if(op==='reopen'){
     assert(finalDone(r)&&r.submittedAt?.slice(0,10)===clock.date,'Можно отменить только сегодняшнее завершение');r.status='work';r.submittedAt='';r.reviewedAt='';delete r.dayMarks[clock.date];
   }else{
-    assert(!finalDone(r)&&r.status!=='cancelled','Задача закрыта');
+    assert((!finalDone(r)||correcting)&&r.status!=='cancelled','Задача закрыта');
     if(op==='start'){r.status='work'}
-    else if(op==='status'){assert(['new','work','waiting'].includes(data.status),'Недопустимый статус');r.status=data.status;if(Object.prototype.hasOwnProperty.call(data,'note'))r.note=str(data.note,2000)}
+    else if(op==='status'){assert(['new','work','waiting'].includes(data.status),'Недопустимый статус');r.status=data.status;if(r.mode==='once'&&['new','work'].includes(r.status))delete r.dayMarks[clock.date];if(Object.prototype.hasOwnProperty.call(data,'note'))r.note=str(data.note,2000)}
     else if(op==='dayUndo'){assert(markForDay(r,clock.date),'День не закрыт');delete r.dayMarks[clock.date]}
-    else if(['progress','submit','dayDone'].includes(op)){
-     if(op==='dayDone')assert(r.type==='once'&&r.mode==='once','Отметка дня только для разовых задач');
+    else if(['progress','submit','dayDone','waitDay'].includes(op)){
+     if(['dayDone','waitDay'].includes(op))assert(r.type==='once'&&r.mode==='once','Отметка дня только для разовых задач');
      if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000)})}
      if(r.mode==='actual'&&data.count!==undefined){r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
      if(r.status==='new')r.status='work';
      addReports(r,data,clock);
-     if(op==='dayDone'){assert(!markForDay(r,clock.date),'На сегодня уже готово');r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''}}
+     if(['dayDone','waitDay'].includes(op)){assert(!markForDay(r,clock.date),'На сегодня уже готово');if(op==='waitDay')r.status='waiting';r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''}}
      let plannedComplete=r.mode==='plan'&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target);
-     if(op==='submit'||op==='progress'&&plannedComplete&&!wantsReport(r)){
+     if(correcting){if(r.mode==='plan'&&!plannedComplete)reopenNow()}else if(op==='submit'||op==='progress'&&plannedComplete&&!wantsReport(r)){
        if(r.mode==='plan')assert(plannedComplete,'Не выполнены плановые показатели');
        r.status='done';r.submittedAt=clock.localIso;r.reviewedAt=clock.localIso;r.reviewRequired=false;r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''};
      }
     }else if(op==='block'){r.status='waiting';r.note=str(data.note,2000)}
     else throw Error('Неверное действие');
   }
-  stampDay(r,op,clock,u,previousStatus);r.version++;r.updatedAt=clock.iso;Object.assign(original,r);return original;
+  stampDay(r,correcting?'correctProgress':op,clock,u,previousStatus,correcting?{actual:original.metrics.map(m=>m.actual),count:original.count||0}:null);r.version++;r.updatedAt=clock.iso;Object.assign(original,r);return original;
  }
  function snapshot(w,u,clock,date=clock.date){let r=role(w,u);assert(r,'Доступ отозван');let runs=periodRuns(w,u,r,date,clock);return{id:w.id,name:w.name,role:r,clock,date,reportTime:w.reportTime||'20:00',me:u,members:canManage(r)?w.members:w.members.filter(m=>m.email===u.email),runs,templates:canManage(r)?w.templates:w.templates.filter(t=>t.assignee===u.email),projects:canManage(r)?w.projects:w.projects.filter(p=>w.templates.some(t=>t.projectId===p.id&&t.assignee===u.email)),stats:dayStats(runs,date,clock),notifications:w.notifications.filter(n=>n.user===u.email).slice(-100)}}
  function saveMember(w,u,input){let r=role(w,u);assert(canEditMembers(r),'Недостаточно прав');let em=email(input.email);assert(validEmail(em),'Неверный email');let old=w.members.find(m=>m.email===em);assert(old?.role!=='owner'&&!(em===u.email),'Нельзя изменить владельца или себя');assert(['admin','manager','operator'].includes(input.role),'Роль не допускается');if(r==='admin')assert(input.role!=='admin'&&old?.role!=='admin','Администраторов назначает владелец');let m={email:em,name:str(input.name,100)||em,role:input.role,active:input.active!==false};if(old)Object.assign(old,m);else w.members.push(m);return m}
