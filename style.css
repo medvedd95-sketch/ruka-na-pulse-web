@@ -146,3 +146,19 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .actual-metric-field{align-items:flex-end}.guide-row-ready{border:1px solid #c5d0dc;padding:3px 4px;border-radius:5px;font-size:10px;white-space:nowrap}.guide-row-ready.green{color:#16743b;background:#e8f7ea}
 .delete-task-btn{font-size:13px;padding:6px 10px;margin-left:5px}
 @media(max-width:360px){.dashboard-task .metric-step.actual-row{grid-template-columns:minmax(0,1fr) minmax(80px,96px) auto;gap:3px;padding:3px 1px}.dashboard-task .actual-row .task-toggle{padding:3px 3px}}
+
+/* Mobile and desktop: explicit employee list, tight plan/fact pair. */
+.person-picker{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;max-width:210px;min-height:32px;padding:5px 9px;border-radius:7px;background:#fff;font-size:13px;font-weight:600;white-space:nowrap;min-width:0}
+.person-picker span:first-child{overflow:hidden;text-overflow:ellipsis}
+.person-picker span:last-child{flex-shrink:0}
+.person-options{max-height:60vh;overflow-y:auto}
+.person-option{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;min-height:44px}
+.person-option.selected{background:#e8f1ff;border-color:#98b9ea;color:#165ba8}
+.dashboard-task .metric-step.plan-metric{grid-template-columns:minmax(0,1fr) auto}
+.dashboard-task .plan-stepper{display:flex;align-items:center;gap:5px;justify-content:flex-end}
+.dashboard-task .plan-stepper button{flex:0 0 34px;width:34px}
+.dashboard-task .plan-stepper .stepvalue{gap:0;justify-content:center;flex:0 0 auto;font-size:13px;font-variant-numeric:tabular-nums}
+.dashboard-task .plan-stepper .stepvalue input{box-sizing:content-box;width:var(--fact-width,2ch);min-width:1ch;max-width:8ch;padding:1px 0;text-align:right;font-size:inherit;font-weight:750;border-color:transparent;font-variant-numeric:tabular-nums}
+.dashboard-task .plan-stepper .stepvalue input:focus{border-color:var(--blue)}
+.dashboard-task .plan-stepper .stepvalue span{overflow:visible}
+@media(max-width:700px){.summary-person-date #person{max-width:190px!important;flex-shrink:1}.dashboard-task .plan-stepper button{min-height:34px}}
