@@ -133,3 +133,5 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .drag-handle:active{cursor:grabbing}
 .dashboard-task.reorder-moving{outline:2px solid #2567c9;box-shadow:0 5px 16px #132c4e28;opacity:.85}
 .guide-drag{color:#51657c;font-size:17px}
+
+.telegram-settings{border:1px solid #d5e0ed;background:#f7faff;border-radius:12px;padding:12px;max-width:560px}.telegram-settings p{margin:6px 0 10px}.telegram-buttons{display:flex;flex-wrap:wrap;gap:6px}.telegram-buttons button{font-size:13px;padding:7px 10px}
