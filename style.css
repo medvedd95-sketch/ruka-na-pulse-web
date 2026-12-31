@@ -135,3 +135,14 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .guide-drag{color:#51657c;font-size:17px}
 
 .telegram-settings{border:1px solid #d5e0ed;background:#f7faff;border-radius:12px;padding:12px;max-width:560px}.telegram-settings p{margin:6px 0 10px}.telegram-buttons{display:flex;flex-wrap:wrap;gap:6px}.telegram-buttons button{font-size:13px;padding:7px 10px}
+
+.dashboard-task .metric-step.actual-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,112px) auto;grid-template-areas:none;align-items:center;gap:4px;padding:3px 4px;margin-top:3px;border-radius:6px;border:1px solid transparent}
+.dashboard-task .metric-step.actual-row .actual-label{grid-area:auto;min-width:0;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
+.dashboard-task .metric-step.actual-row .stepper{grid-area:auto;grid-template-columns:26px minmax(23px,1fr) 26px;gap:2px;min-width:0}
+.dashboard-task .actual-row .stepper button{min-height:28px;height:28px;padding:0}
+.dashboard-task .actual-row .task-toggle{grid-area:auto;min-height:28px;min-width:0;gap:3px;padding:3px 5px}
+.dashboard-task .actual-row .task-toggle span:last-child{font-size:10px}
+.dashboard-task .actual-row.actual-row-ready{background:#d8f1dc;border-color:#bbdfc2}
+.actual-metric-field{align-items:flex-end}.guide-row-ready{border:1px solid #c5d0dc;padding:3px 4px;border-radius:5px;font-size:10px;white-space:nowrap}.guide-row-ready.green{color:#16743b;background:#e8f7ea}
+.delete-task-btn{font-size:13px;padding:6px 10px;margin-left:5px}
+@media(max-width:360px){.dashboard-task .metric-step.actual-row{grid-template-columns:minmax(0,1fr) minmax(80px,96px) auto;gap:3px;padding:3px 1px}.dashboard-task .actual-row .task-toggle{padding:3px 3px}}

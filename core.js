@@ -31,15 +31,16 @@ var PulseCore = (() => {
   const mode=['plan','once','actual'].includes(input.mode)?input.mode:((input.metrics||[]).length?'plan':'once');
   if(input.mode==='once')assert(type==='once','Разовая задача должна иметь срок');
   let metrics=(mode==='plan'?(input.metrics||[]):[]).filter(m=>str(m.name)).slice(0,6).map(m=>({name:str(m.name,50),target:boundNum(m.target,1,1000000),unit:str(m.unit,20)}));
+  if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6,'До 6 показателей');metrics=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));}
   if(input.mode==='plan')assert(metrics.length,'Добавьте плановый показатель');
   assert(new Set(metrics.map(m=>m.name)).size===metrics.length,'Название каждого показателя должно быть уникальным');
   let days=Array.isArray(input.days)?[...new Set(input.days.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=6))]:[1,2,3,4,5];
   if(type==='daily'||type==='weekly')assert(days.length,'Выберите дни недели');
   let projectId=str(input.projectId,80);if(projectId)assert(w.projects.some(p=>p.id===projectId),'Проект не найден');
-  return{id,title,assignee,type,start,due,startTime,dueTime,days,monthDay:Number(start.slice(8)),expected:str(input.expected,1000),priority:['high','normal','low'].includes(input.priority)?input.priority:'normal',mode,counterLabel:mode==='actual'?(str(input.counterLabel,50)||'Действия'):'',metrics,reportRequested:!!(input.reportRequested??input.evidenceRequired),evidenceRequired:!!(input.reportRequested??input.evidenceRequired),reviewRequired:false,projectId,eventKey:type==='event'?str(input.eventKey,100):'',active:true,createdBy:u.email,createdAt:clock.iso};
+  return{id,title,assignee,type,start,due,startTime,dueTime,days,monthDay:Number(start.slice(8)),expected:str(input.expected,1000),priority:['high','normal','low'].includes(input.priority)?input.priority:'normal',mode,counterLabel:mode==='actual'?(metrics[0]?.name||str(input.counterLabel,50)||'Действия'):'',metrics,reportRequested:!!(input.reportRequested??input.evidenceRequired),evidenceRequired:!!(input.reportRequested??input.evidenceRequired),reviewRequired:false,projectId,eventKey:type==='event'?str(input.eventKey,100):'',active:true,createdBy:u.email,createdAt:clock.iso};
  }
  function willRun(t,d){if(!t.active||d<t.start||t.type==='event')return false;if(t.type==='once')return d===t.start;if(t.type==='daily'||t.type==='weekly')return t.days.includes(day(d));if(t.type==='monthly'){let x=new Date(d+'T00:00:00Z'),last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate();return x.getUTCDate()===Math.min(t.monthDay,last)}return false}
- function makeRun(t,d,key=t.id+'@'+d){return {id:key,templateId:t.id,title:t.title,assignee:t.assignee,type:t.type,startDate:d,dueDate:t.type==='once'?t.due:d,startTime:t.startTime,dueTime:t.dueTime,expected:t.expected,priority:t.priority,mode:taskMode(t),counterLabel:t.counterLabel||'',count:0,metrics:t.metrics.map(m=>({...m,actual:0})),reportRequested:!!(t.reportRequested??t.evidenceRequired),evidenceRequired:!!(t.reportRequested??t.evidenceRequired),reviewRequired:false,projectId:t.projectId,status:'new',evidence:[],note:'',dayMarks:{},dayLog:{},version:0,createdAt:t.createdAt,updatedAt:t.createdAt,submittedAt:'',reviewedAt:''}}
+ function makeRun(t,d,key=t.id+'@'+d){return {id:key,templateId:t.id,title:t.title,assignee:t.assignee,type:t.type,startDate:d,dueDate:t.type==='once'?t.due:d,startTime:t.startTime,dueTime:t.dueTime,expected:t.expected,priority:t.priority,mode:taskMode(t),counterLabel:t.counterLabel||'',count:0,metrics:t.metrics.map(m=>({...m,actual:0,...(taskMode(t)==='actual'?{ready:false}:{})})),reportRequested:!!(t.reportRequested??t.evidenceRequired),evidenceRequired:!!(t.reportRequested??t.evidenceRequired),reviewRequired:false,projectId:t.projectId,status:'new',evidence:[],note:'',dayMarks:{},dayLog:{},version:0,createdAt:t.createdAt,updatedAt:t.createdAt,submittedAt:'',reviewedAt:''}}
  function materialize(w,clock){
   const ids=new Set(w.runs.map(r=>r.id));let changed=false;
   for(let t of w.templates){if(!t.active||t.type==='event')continue;let d=t.type==='once'?t.start:(t.lastGenerated?datePlus(t.lastGenerated,1):t.start);
@@ -61,16 +62,22 @@ var PulseCore = (() => {
   if(t.type==='once'){if(!due)due=t.due||t.start;assert(validDate(due)&&due>=t.start,'Проверьте срок');if(due===t.start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   let metrics=t.metrics||[],mode=taskMode(t),reportRequested=!!input.reportRequested;
   if(mode==='plan'){assert(Array.isArray(input.targets)&&input.targets.length===metrics.length,'Проверьте показатели');metrics=metrics.map((m,i)=>{let target=boundNum(input.targets[i],1,1000000);assert(Number.isInteger(target),'Укажите целое количество');return{...m,target}})}
-  let counterLabel=mode==='actual'?str(input.counterLabel,50)||'Действия':t.counterLabel||'',days=t.days;
+  if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6&&input.metrics.length>=metrics.length,'Нельзя удалить существующий показатель');let next=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));assert(new Set(next.map(m=>m.name)).size===next.length,'Название каждого показателя должно быть уникальным');if(metrics.length||next.length>1)metrics=next}
+  let counterLabel=mode==='actual'?metrics[0]?.name||str(input.counterLabel,50)||'Действия':t.counterLabel||'',days=t.days;
   if(['daily','weekly'].includes(t.type)){days=[...new Set((Array.isArray(input.days)?input.days:[]).map(Number))];assert(days.length&&days.every(d=>Number.isInteger(d)&&d>=0&&d<=6),'Выберите дни недели')}
   const patch={title,expected,priority,startTime,dueTime,reportRequested,evidenceRequired:reportRequested,counterLabel};
   // Only metadata and existing metric targets change. No assignee, report or history is transferred or removed.
   Object.assign(t,patch,{due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
   let completed=[];
-  for(let r of current){Object.assign(r,patch);if(t.type==='once')r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));r.updatedAt=clock.iso;r.version++;
+  for(let r of current){Object.assign(r,patch);if(t.type==='once')r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
    if(mode==='plan'&&!reportRequested&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target)){updateRun(w,u,r.id,'progress',{version:r.version,actual:r.metrics.map(m=>m.actual)},clock);completed.push(r.id)}
   }
   return{template:t,completed};
+ }
+ function deleteTask(w,u,id){
+  assert(role(w,u)==='owner','Удалять задачи может только владелец');let t=w.templates.find(x=>x.id===id&&!x.deleted);assert(t,'Задача не найдена');
+  t.active=false;t.deleted=true;let ids=new Set([id]);for(let r of w.runs)if(r.templateId===id){r.deleted=true;r.status='cancelled';r.version++;ids.add(r.id)}
+  w.notifications=(w.notifications||[]).filter(n=>!ids.has(n.runId));return true
  }
  function trigger(w,u,eventKey,eventId,clock){assert(canManage(role(w,u)),'Недостаточно прав');assert(str(eventId,100),'Укажите ID события');let added=[];for(const t of w.templates){if(t.active&&t.type==='event'&&t.start<=clock.date&&t.eventKey===eventKey){let k=t.id+'@event:'+eventId;if(!w.runs.some(r=>r.id===k)){const r=makeRun(t,clock.date,k);w.runs.push(r);added.push(r)}}}return added}
  const finalDone=r=>r.status==='done'||r.status==='review';
@@ -90,13 +97,13 @@ var PulseCore = (() => {
    let closed=v.status==='done'||v.status==='review';
    return {...r,mode:taskMode(r),counterLabel:r.counterLabel||'Действия',reportRequested:wantsReport(r),status:v.status,metrics:v.metrics||r.metrics,count:v.count||0,note:v.note||'',dayReady:markForDay(r,date)||closed,forDate:date,dayActivity:v.events||[],dayAt:r.dayMarks?.[date]?.at||r.dayLog?.[date]?.at||(closed?r.submittedAt:''),dayReport:r.dayMarks?.[date]?.note||r.dayLog?.[date]?.note||v.note||'',dayEvidence:(r.evidence||[]).filter(e=>e.date?e.date===date:e.addedAt?.slice(0,10)===date||r.startDate===r.dueDate&&r.startDate===date)};
  }
- function percent(r){if(r.dayReady||finalDone(r))return 100;if(taskMode(r)!=='plan'||!r.metrics.length)return 0;return Math.min(99,Math.round(r.metrics.reduce((a,m)=>a+Math.min(1,m.actual/m.target),0)/r.metrics.length*100))}
+ function percent(r){if(r.dayReady||finalDone(r))return 100;if(taskMode(r)==='actual'&&r.metrics.length)return Math.min(99,Math.round(r.metrics.filter(m=>m.ready).length/r.metrics.length*100));if(taskMode(r)!=='plan'||!r.metrics.length)return 0;return Math.min(99,Math.round(r.metrics.reduce((a,m)=>a+Math.min(1,m.actual/m.target),0)/r.metrics.length*100))}
  function late(r,clock){return !finalDone(r)&&!r.dayReady&&!markForDay(r,clock.date)&&r.status!=='cancelled'&&(r.dueDate+'T'+r.dueTime)<=(clock.date+'T'+clock.time)}
  function dueToday(r,date){return r.startDate<=date&&r.dueDate>=date}
  function periodRuns(w,u,r,date,clock){
   assert(validDate(date),'Неверная дата');let now=clock||{date};
   return w.runs.filter(t=>{
-    if(!userCanSee(r,u,t)||t.startDate>date||t.status==='cancelled')return false;
+    if(t.deleted||!userCanSee(r,u,t)||t.startDate>date||t.status==='cancelled')return false;
     let v=date===now.date?t:statusOn(t,date);
     let earlierClosed=(v.status==='done'||v.status==='review')&&t.submittedAt&&t.submittedAt.slice(0,10)<date;
     return !earlierClosed&&(dueToday(t,date)||t.type==='once'&&t.dueDate<date||t.submittedAt?.slice(0,10)===date||!!t.dayLog?.[date]||!!t.dayMarks?.[date]);
@@ -120,17 +127,25 @@ var PulseCore = (() => {
    r.dayLog[clock.date]={status:r.status,at:clock.localIso||clock.iso,metrics:clone(r.metrics),count:r.count||0,note:r.note||'',events:events.slice(-100)};
  }
  function updateRun(w,u,id,op,data,clock){
-  let original=w.runs.find(x=>x.id===id);assert(original,'Задача не найдена');let r=clone(original);const key=role(w,u),previousStatus=r.status;
+  let original=w.runs.find(x=>x.id===id&&!x.deleted);assert(original,'Задача не найдена');let r=clone(original);const key=role(w,u),previousStatus=r.status;
   assert(key&&userCanSee(key,u,r),'Недостаточно прав');assert(Number(data.version)===r.version,'Задача уже изменена, обновите экран.');
   const actor=r.assignee===u.email||canManage(key);assert(actor&&r.startDate<=clock.date,'Задача ещё не началась');
   r.mode=taskMode(r);r.count=Number(r.count||0);r.dayMarks=r.dayMarks||{};r.evidence=r.evidence||[];
   const closedToday=finalDone(r)&&r.submittedAt?.slice(0,10)===clock.date,correcting=closedToday&&op==='progress'&&['plan','actual'].includes(r.mode);
   const reopenNow=()=>{r.status='work';r.submittedAt='';r.reviewedAt='';delete r.dayMarks[clock.date]};
   if(closedToday&&r.mode==='once'&&['status','waitDay'].includes(op))reopenNow();
+  if(op==='actualReady'){
+    assert(r.mode==='actual'&&r.metrics.length&&(r.status!=='cancelled')&&(!finalDone(r)||closedToday),'Показатель недоступен');
+    let index=Number(data.index);assert(Number.isInteger(index)&&index>=0&&index<r.metrics.length&&typeof data.ready==='boolean','Проверьте показатель');
+    if(closedToday&&!data.ready)reopenNow();
+    r.metrics[index].ready=data.ready;if(r.status==='new')r.status='work';
+    if(r.metrics.every(m=>m.ready)&&!finalDone(r)&&!wantsReport(r)){r.status='done';r.submittedAt=clock.localIso;r.reviewedAt=clock.localIso;r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''}}
+    stampDay(r,op,clock,u,previousStatus);r.version++;r.updatedAt=clock.iso;Object.assign(original,r);return original;
+  }
   if(op==='review'){
     assert(canManage(key)&&r.status==='review','Нет результата на проверке');assert(['accept','return'].includes(data.decision),'Неверное действие');r.status=data.decision==='accept'?'done':'work';r.reviewedAt=clock.localIso;r.reviewBy=u.email;r.reviewNote=str(data.note,1000);if(data.decision==='return')r.submittedAt='';
   }else if(op==='reopen'){
-    assert(finalDone(r)&&r.submittedAt?.slice(0,10)===clock.date,'Можно отменить только сегодняшнее завершение');r.status='work';r.submittedAt='';r.reviewedAt='';delete r.dayMarks[clock.date];
+    assert(finalDone(r)&&r.submittedAt?.slice(0,10)===clock.date,'Можно отменить только сегодняшнее завершение');r.status='work';r.submittedAt='';r.reviewedAt='';delete r.dayMarks[clock.date];if(r.mode==='actual'&&r.metrics.length)r.metrics.forEach(m=>m.ready=false);
   }else{
     assert((!finalDone(r)||correcting)&&r.status!=='cancelled','Задача закрыта');
     if(op==='start'){r.status='work'}
@@ -138,15 +153,15 @@ var PulseCore = (() => {
     else if(op==='dayUndo'){assert(markForDay(r,clock.date),'День не закрыт');delete r.dayMarks[clock.date]}
     else if(['progress','submit','dayDone','waitDay'].includes(op)){
      if(['dayDone','waitDay'].includes(op))assert(r.type==='once'&&r.mode==='once','Отметка дня только для разовых задач');
-     if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000)})}
-     if(r.mode==='actual'&&data.count!==undefined){r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
+     if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000);if(r.mode==='actual')assert(Number.isInteger(m.actual),'Введите целое число')});if(r.mode==='actual'&&r.metrics.length)r.count=r.metrics[0].actual}
+     if(r.mode==='actual'&&data.count!==undefined){assert(!r.metrics.length,'Обновите приложение для многопоказательной задачи');r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
      if(r.status==='new')r.status='work';
      if(op==='waitDay'&&!Object.prototype.hasOwnProperty.call(data,'note'))r.note='';
      addReports(r,data,clock);
      if(['dayDone','waitDay'].includes(op)){assert(!markForDay(r,clock.date),'На сегодня уже готово');if(op==='waitDay')r.status='waiting';r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''}}
      let plannedComplete=r.mode==='plan'&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target);
      if(correcting){if(r.mode==='plan'&&!plannedComplete)reopenNow()}else if(op==='submit'||op==='progress'&&plannedComplete&&!wantsReport(r)){
-       if(r.mode==='plan')assert(plannedComplete,'Не выполнены плановые показатели');
+       if(r.mode==='plan')assert(plannedComplete,'Не выполнены плановые показатели');if(r.mode==='actual'&&r.metrics.length)assert(r.metrics.every(m=>m.ready),'Отметьте все показатели');
        r.status='done';r.submittedAt=clock.localIso;r.reviewedAt=clock.localIso;r.reviewRequired=false;r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''};
      }
     }else if(op==='block'){r.status='waiting';r.note=str(data.note,2000)}
@@ -158,11 +173,11 @@ var PulseCore = (() => {
  function telegramChatFields(w,old,value){let id=telegramChatId(value);if(id)assert(!w.members.some(x=>x!==old&&x.active&&x.telegramChatId===id),'Этот Chat ID уже используется сотрудником');return{telegramChatId:id,telegramVerified:!!id&&old?.telegramChatId===id&&old.telegramVerified===true}}
  function setTelegramChat(w,u,value){let m=w.members.find(x=>x.email===u.email&&x.active);assert(role(w,u)&&m,'Сотрудник недоступен');Object.assign(m,telegramChatFields(w,m,value));return{chatId:m.telegramChatId,verified:m.telegramVerified}}
  function visibleMember(m,r,u){if(canEditMembers(r)||m.email===u.email)return m;let copy={...m};delete copy.telegramChatId;delete copy.telegramVerified;return copy}
- function snapshot(w,u,clock,date=clock.date){let r=role(w,u);assert(r,'Доступ отозван');let runs=periodRuns(w,u,r,date,clock);return{id:w.id,name:w.name,role:r,clock,date,reportTime:w.reportTime||'20:00',me:u,members:(canManage(r)?w.members:w.members.filter(m=>m.email===u.email)).map(m=>visibleMember(m,r,u)),runs,templates:canManage(r)?w.templates:w.templates.filter(t=>t.assignee===u.email),projects:canManage(r)?w.projects:w.projects.filter(p=>w.templates.some(t=>t.projectId===p.id&&t.assignee===u.email)),stats:dayStats(runs,date,clock),notifications:w.notifications.filter(n=>n.user===u.email).slice(-100)}}
+ function snapshot(w,u,clock,date=clock.date){let r=role(w,u);assert(r,'Доступ отозван');let runs=periodRuns(w,u,r,date,clock);return{id:w.id,name:w.name,role:r,clock,date,reportTime:w.reportTime||'20:00',me:u,members:(canManage(r)?w.members:w.members.filter(m=>m.email===u.email)).map(m=>visibleMember(m,r,u)),runs,templates:w.templates.filter(t=>!t.deleted&&(canManage(r)||t.assignee===u.email)),projects:canManage(r)?w.projects:w.projects.filter(p=>w.templates.some(t=>t.projectId===p.id&&t.assignee===u.email)),stats:dayStats(runs,date,clock),notifications:w.notifications.filter(n=>n.user===u.email).slice(-100)}}
  function saveMember(w,u,input){let r=role(w,u);assert(canEditMembers(r),'Недостаточно прав');let em=email(input.email);assert(validEmail(em),'Неверный email');let old=w.members.find(m=>m.email===em);assert(old?.role!=='owner'&&!(em===u.email),'Нельзя изменить владельца или себя');assert(['admin','manager','operator'].includes(input.role),'Роль не допускается');if(r==='admin')assert(input.role!=='admin'&&old?.role!=='admin','Администраторов назначает владелец');let m={email:em,name:str(input.name,100)||em,role:input.role,active:input.active!==false};if(Object.prototype.hasOwnProperty.call(input,'telegramChatId'))Object.assign(m,telegramChatFields(w,old,input.telegramChatId));if(old)Object.assign(old,m);else w.members.push(m);return m}
  function setAvatar(w,u,input){let r=role(w,u),em=email(input?.email||u.email),m=w.members.find(x=>x.email===em&&x.active);assert(r&&m,'Сотрудник недоступен');assert(em===u.email||r==='owner'||r==='admin'&&m.role!=='owner'&&m.role!=='admin','Недостаточно прав');let v=input?.avatar;assert(typeof v==='string'&&(v===''||v.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v)),'Некорректное изображение');if(v)m.avatar=v;else delete m.avatar;return true}
  function setTimezone(w,u,input){let r=role(w,u),em=email(input?.email||u.email);assert(r&&em===u.email,'Можно настроить только свой часовой пояс');let m=w.members.find(x=>x.email===u.email&&x.active);assert(m,'Сотрудник недоступен');let offset=input?.offset;assert(Number.isInteger(offset)&&offset>=2&&offset<=12,'Выберите часовой пояс от UTC+2 до UTC+12');m.timezoneOffset=offset;return offset}
  function newProject(w,u,input,id,clock){assert(canManage(role(w,u)),'Недостаточно прав');let title=str(input.title,100),due=str(input.due,10);assert(title&&validDate(due)&&due>=clock.date,'Проверьте название и срок проекта');let p={id,title,description:str(input.description,1000),due,createdAt:clock.iso,createdBy:u.email};w.projects.push(p);return p}
- return {clone,email,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
+ return {clone,email,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,deleteTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
 })();
 if(typeof module!=='undefined')module.exports=PulseCore;
