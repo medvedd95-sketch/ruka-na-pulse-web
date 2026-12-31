@@ -65,3 +65,22 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 @keyframes pulse-spin{to{transform:rotate(360deg)}}
 @media(max-width:1050px){#sync-status:not(:empty){bottom:83px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:disabled):active{transform:none;outline:2px solid #176be8}.startup-spinner,button.button-busy::after,#sync-status.saving:not(:empty)::before{animation:none}}
+
+/* One-line daily strip, no duplicate page title or date picker. */
+.pulse-shell .content:has(.today-page){padding-top:10px}
+.today-page .compact-summary{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:0;min-height:64px;margin:0;padding:5px 12px;border-radius:11px}
+.compact-summary .summary-progress{padding:0 12px 0 2px;justify-content:center;flex:0 0 94px}
+.compact-summary .summary-progress .gauge{width:80px;max-width:80px;aspect-ratio:2/1}
+.compact-summary .summary-progress .gaugeval{font-size:20px;bottom:0;letter-spacing:-.3px}
+.compact-summary .summary-stat{min-height:0;min-width:0;display:flex;align-items:flex-start;justify-content:center;flex:1;padding:2px 12px;border-left:1px solid #c8d6e8}
+.compact-summary .summary-stat span{font-size:12px;line-height:1.15;color:#526078}
+.compact-summary .summary-stat strong{font-size:23px;line-height:1.15;white-space:nowrap}
+.summary-person-date{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.summary-person-date time{font-weight:650;font-size:13px;white-space:nowrap;text-align:right}
+.summary-person-date #person{max-width:170px!important;min-width:0;font-size:13px;padding:5px 7px;border-radius:7px;background:#fff}
+.today-page .task-sections{margin-top:11px}
+@media(min-width:1051px){.compact-summary .summary-stat{padding-left:18px}}
+@media(max-width:700px){.today-page .compact-summary{flex-wrap:wrap;padding:6px;min-height:56px;gap:3px}
+.compact-summary .summary-progress{flex:0 0 66px;padding:0 4px 0 0}.compact-summary .summary-progress .gauge{width:61px;max-width:61px}.compact-summary .summary-progress .gaugeval{font-size:16px}
+.compact-summary .summary-stat{padding:3px 6px;min-width:50px}.compact-summary .summary-stat span{font-size:10px}.compact-summary .summary-stat strong{font-size:18px}
+.summary-person-date{flex-basis:100%;margin-left:0;justify-content:space-between;padding:1px 5px 0}.summary-person-date time{font-size:12px;margin-left:auto}.summary-person-date #person{width:auto;max-width:155px!important}}
