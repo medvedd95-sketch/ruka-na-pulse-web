@@ -63,6 +63,8 @@ var PulseCore = (() => {
  }
  function dayView(r,date,clock){
    let v=date===clock.date?{status:r.status,at:r.updatedAt,metrics:r.metrics,count:r.count||0,note:r.note,events:r.dayLog?.[date]?.events||[]}:statusOn(r,date);
+   // A waiting one-off counts only for the day that the employee confirms it.
+   if(taskMode(r)==='once'&&r.type==='once'&&['waiting','blocked'].includes(v.status)&&!markForDay(r,date)&&!r.dayLog?.[date])v={...v,status:'new',note:''};
    let closed=v.status==='done'||v.status==='review';
    return {...r,mode:taskMode(r),counterLabel:r.counterLabel||'Действия',reportRequested:wantsReport(r),status:v.status,metrics:v.metrics||r.metrics,count:v.count||0,note:v.note||'',dayReady:markForDay(r,date)||closed,forDate:date,dayActivity:v.events||[],dayAt:r.dayMarks?.[date]?.at||r.dayLog?.[date]?.at||(closed?r.submittedAt:''),dayReport:r.dayMarks?.[date]?.note||r.dayLog?.[date]?.note||v.note||'',dayEvidence:(r.evidence||[]).filter(e=>e.date?e.date===date:e.addedAt?.slice(0,10)===date||r.startDate===r.dueDate&&r.startDate===date)};
  }
@@ -117,6 +119,7 @@ var PulseCore = (() => {
      if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000)})}
      if(r.mode==='actual'&&data.count!==undefined){r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
      if(r.status==='new')r.status='work';
+     if(op==='waitDay'&&!Object.prototype.hasOwnProperty.call(data,'note'))r.note='';
      addReports(r,data,clock);
      if(['dayDone','waitDay'].includes(op)){assert(!markForDay(r,clock.date),'На сегодня уже готово');if(op==='waitDay')r.status='waiting';r.dayMarks[clock.date]={at:clock.localIso,by:u.email,note:r.note||''}}
      let plannedComplete=r.mode==='plan'&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target);
@@ -132,7 +135,8 @@ var PulseCore = (() => {
  function snapshot(w,u,clock,date=clock.date){let r=role(w,u);assert(r,'Доступ отозван');let runs=periodRuns(w,u,r,date,clock);return{id:w.id,name:w.name,role:r,clock,date,reportTime:w.reportTime||'20:00',me:u,members:canManage(r)?w.members:w.members.filter(m=>m.email===u.email),runs,templates:canManage(r)?w.templates:w.templates.filter(t=>t.assignee===u.email),projects:canManage(r)?w.projects:w.projects.filter(p=>w.templates.some(t=>t.projectId===p.id&&t.assignee===u.email)),stats:dayStats(runs,date,clock),notifications:w.notifications.filter(n=>n.user===u.email).slice(-100)}}
  function saveMember(w,u,input){let r=role(w,u);assert(canEditMembers(r),'Недостаточно прав');let em=email(input.email);assert(validEmail(em),'Неверный email');let old=w.members.find(m=>m.email===em);assert(old?.role!=='owner'&&!(em===u.email),'Нельзя изменить владельца или себя');assert(['admin','manager','operator'].includes(input.role),'Роль не допускается');if(r==='admin')assert(input.role!=='admin'&&old?.role!=='admin','Администраторов назначает владелец');let m={email:em,name:str(input.name,100)||em,role:input.role,active:input.active!==false};if(old)Object.assign(old,m);else w.members.push(m);return m}
  function setAvatar(w,u,input){let r=role(w,u),em=email(input?.email||u.email),m=w.members.find(x=>x.email===em&&x.active);assert(r&&m,'Сотрудник недоступен');assert(em===u.email||r==='owner'||r==='admin'&&m.role!=='owner'&&m.role!=='admin','Недостаточно прав');let v=input?.avatar;assert(typeof v==='string'&&(v===''||v.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v)),'Некорректное изображение');if(v)m.avatar=v;else delete m.avatar;return true}
+ function setTimezone(w,u,input){let r=role(w,u),em=email(input?.email||u.email);assert(r&&em===u.email,'Можно настроить только свой часовой пояс');let m=w.members.find(x=>x.email===u.email&&x.active);assert(m,'Сотрудник недоступен');let offset=input?.offset;assert(Number.isInteger(offset)&&offset>=2&&offset<=12,'Выберите часовой пояс от UTC+2 до UTC+12');m.timezoneOffset=offset;return offset}
  function newProject(w,u,input,id,clock){assert(canManage(role(w,u)),'Недостаточно прав');let title=str(input.title,100),due=str(input.due,10);assert(title&&validDate(due)&&due>=clock.date,'Проверьте название и срок проекта');let p={id,title,description:str(input.description,1000),due,createdAt:clock.iso,createdBy:u.email};w.projects.push(p);return p}
- return {clone,email,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
+ return {clone,email,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
 })();
 if(typeof module!=='undefined')module.exports=PulseCore;
