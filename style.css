@@ -162,3 +162,6 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .dashboard-task .plan-stepper .stepvalue input:focus{border-color:var(--blue)}
 .dashboard-task .plan-stepper .stepvalue span{overflow:visible}
 @media(max-width:700px){.summary-person-date #person{max-width:190px!important;flex-shrink:1}.dashboard-task .plan-stepper button{min-height:34px}}
+
+/* Respect conditional form visibility on small screens. */
+#taskForm [hidden]{display:none!important}

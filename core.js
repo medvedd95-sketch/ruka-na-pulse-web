@@ -29,7 +29,7 @@ var PulseCore = (() => {
   if(type==='once'){if(!due)due=start;assert(validDate(due)&&due>=start,'Проверьте срок')}else{due='';assert(dueTime>=startTime,'Срок должен быть не раньше начала')}
   if(type==='once'&&start===due)assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   const mode=['plan','once','actual'].includes(input.mode)?input.mode:((input.metrics||[]).length?'plan':'once');
-  if(input.mode==='once')assert(type==='once','Разовая задача должна иметь срок');
+  if(input.mode==='once')assert(['once','weekly'].includes(type),'Выберите один раз или дни недели');
   let metrics=(mode==='plan'?(input.metrics||[]):[]).filter(m=>str(m.name)).slice(0,6).map(m=>({name:str(m.name,50),target:boundNum(m.target,1,1000000),unit:str(m.unit,20)}));
   if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6,'До 6 показателей');metrics=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));}
   if(input.mode==='plan')assert(metrics.length,'Добавьте плановый показатель');
@@ -152,7 +152,7 @@ var PulseCore = (() => {
     else if(op==='status'){assert(['new','work','waiting'].includes(data.status),'Недопустимый статус');r.status=data.status;if(r.mode==='once'&&['new','work'].includes(r.status))delete r.dayMarks[clock.date];if(Object.prototype.hasOwnProperty.call(data,'note'))r.note=str(data.note,2000)}
     else if(op==='dayUndo'){assert(markForDay(r,clock.date),'День не закрыт');delete r.dayMarks[clock.date]}
     else if(['progress','submit','dayDone','waitDay'].includes(op)){
-     if(['dayDone','waitDay'].includes(op))assert(r.type==='once'&&r.mode==='once','Отметка дня только для разовых задач');
+     if(['dayDone','waitDay'].includes(op))assert(r.mode==='once'&&(r.type==='once'||r.type==='weekly'&&r.startDate===clock.date),'Отметка дня только для разовых задач');
      if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000);if(r.mode==='actual')assert(Number.isInteger(m.actual),'Введите целое число')});if(r.mode==='actual'&&r.metrics.length)r.count=r.metrics[0].actual}
      if(r.mode==='actual'&&data.count!==undefined){assert(!r.metrics.length,'Обновите приложение для многопоказательной задачи');r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
      if(r.status==='new')r.status='work';
