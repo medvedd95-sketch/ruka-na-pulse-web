@@ -24,7 +24,7 @@ var PulseCore = (() => {
   const member=w.members.find(m=>m.email===assignee&&m.active);
   assert(member||u.owner&&assignee===u.email,'Выберите сотрудника');
   if(r==='manager')assert(assignee===u.email||member?.role==='operator','Менеджер назначает задачи только себе и операторам');
-  let start=str(input.start,10),due=str(input.due,10),startTime=str(input.startTime,5)||'09:00',dueTime=str(input.dueTime,5)||'18:00';
+  let start=str(input.start,10),due=str(input.due,10),startTime=str(input.startTime,5)||'09:00',dueTime=str(input.dueTime,5)||'19:00';
   assert(validDate(start)&&start>=clock.date,'Дата начала не может быть в прошлом');assert(time(startTime)&&time(dueTime),'Проверьте время');
   if(type==='once'){if(!due)due=start;assert(validDate(due)&&due>=start,'Проверьте срок')}else{due='';assert(dueTime>=startTime,'Срок должен быть не раньше начала')}
   if(type==='once'&&start===due)assert(dueTime>=startTime,'Срок должен быть не раньше начала');
