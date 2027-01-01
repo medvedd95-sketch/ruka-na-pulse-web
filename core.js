@@ -45,9 +45,9 @@ var PulseCore = (() => {
  function makeRun(t,d,key=t.id+'@'+d){return {id:key,templateId:t.id,title:t.title,assignee:t.assignee,type:t.type,startDate:d,dueDate:t.type==='once'?t.due:d,startTime:t.startTime,dueTime:t.dueTime,expected:t.expected,priority:t.priority,mode:taskMode(t),counterLabel:t.counterLabel||'',count:0,metrics:t.metrics.map(m=>({...m,actual:0,...(taskMode(t)==='actual'?{ready:false}:{})})),reportRequested:!!(t.reportRequested??t.evidenceRequired),evidenceRequired:!!(t.reportRequested??t.evidenceRequired),reviewRequired:false,projectId:t.projectId,status:'new',evidence:[],note:'',dayMarks:{},dayLog:{},version:0,createdAt:t.createdAt,updatedAt:t.createdAt,submittedAt:'',reviewedAt:''}}
  function materialize(w,clock){
   const ids=new Set(w.runs.map(r=>r.id));let changed=false;
-  for(let t of w.templates){if(!t.active||t.type==='event')continue;let d=t.type==='once'?t.start:(t.lastGenerated?datePlus(t.lastGenerated,1):t.start);
+  for(let t of w.templates){if(!t.active||t.type==='event')continue;if(t.type==='once'&&w.runs.some(r=>r.templateId===t.id&&!r.scheduleUntil&&r.type==='once'&&!r.deleted&&r.status!=='cancelled'))continue;let d=t.type==='once'?t.start:(t.lastGenerated?datePlus(t.lastGenerated,1):t.start);
    // Limit each pass to one year; subsequent passes continue rather than dropping missed history.
-   for(let i=0;d<=clock.date&&i<366;i++,d=datePlus(d,1)){if(willRun(t,d)){let k=t.id+'@'+d;if(!ids.has(k)){w.runs.push(makeRun(t,d,k));ids.add(k);changed=true}}
+   for(let i=0;d<=clock.date&&i<366;i++,d=datePlus(d,1)){if(willRun(t,d)){let k=t.id+'@'+d;if(ids.has(k)&&!w.runs.some(r=>r.templateId===t.id&&r.startDate===d&&(!r.scheduleUntil||d<r.scheduleUntil)&&!r.deleted&&r.status!=='cancelled')){let n=1;while(ids.has(k+':'+n))n++;k+=':'+n}if(!ids.has(k)){w.runs.push(makeRun(t,d,k));ids.add(k);changed=true}}
     if(t.lastGenerated!==d){t.lastGenerated=d;changed=true}if(t.type==='once')break;
    }
   }return changed
@@ -59,11 +59,11 @@ var PulseCore = (() => {
   const current=w.runs.filter(r=>r.templateId===id&&!finalDone(r)&&r.status!=='cancelled'&&(!r.scheduleUntil||clock.date<r.scheduleUntil)&&(r.type==='once'||r.startDate===clock.date));
   const nextType=input.type||t.type,converting=nextType!==t.type;assert(!converting||t.type!=='event'&&['once','daily','weekly','monthly'].includes(nextType),'Нельзя изменить вид задачи');
   assert(t.type!=='once'||current.length||t.start>clock.date,'Завершённая задача не редактируется');
-  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,start=converting?(nextType==='once'?str(input.start,10)||clock.date:(t.start>clock.date?t.start:clock.date)):t.start,due=nextType==='once'?str(input.due,10):'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
-  assert(!converting||validDate(start)&&start>=clock.date,'Проверьте дату начала');
+  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,start=Object.prototype.hasOwnProperty.call(input,'start')?str(input.start,10):converting?(nextType==='once'?clock.date:(t.start>clock.date?t.start:clock.date)):t.start,due=nextType==='once'?str(input.due,10):'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
+  const startChanged=start!==t.start,scheduleChanged=converting||startChanged;assert(validDate(start)&&(!scheduleChanged||start>=clock.date),'Новая дата начала не может быть в прошлом');
   assert(title,'Укажите название');assert(['high','normal','low'].includes(priority),'Неверный приоритет');
   assert(time(startTime)&&time(dueTime),'Проверьте время');
-  if(nextType==='once'){if(!due)due=converting?start:t.due||start;assert(validDate(due)&&due>=start,'Проверьте срок');if(due===start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
+  if(nextType==='once'){if(!due)due=scheduleChanged?start:t.due||start;assert(validDate(due)&&due>=start,'Проверьте срок');if(due===start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   let metrics=t.metrics||[],mode=taskMode(t),reportRequested=!!input.reportRequested;
   if(mode==='plan'){assert(Array.isArray(input.targets)&&input.targets.length===metrics.length,'Проверьте показатели');metrics=metrics.map((m,i)=>{let target=boundNum(input.targets[i],1,1000000);assert(Number.isInteger(target),'Укажите целое количество');return{...m,target}})}
   if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6&&input.metrics.length>=metrics.length,'Нельзя удалить существующий показатель');let next=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));assert(new Set(next.map(m=>m.name)).size===next.length,'Название каждого показателя должно быть уникальным');if(metrics.length||next.length>1)metrics=next}
@@ -72,14 +72,14 @@ var PulseCore = (() => {
   let monthDays=t.monthDays;if(nextType==='monthly'){if(Array.isArray(input.monthDays))monthDays=monthChoices(input.monthDays);else if(converting)assert(false,'Выберите числа месяца');if(!converting&&!t.monthDays&&monthDays?.length===1&&monthDays[0]===t.monthDay)monthDays=undefined}
   const patch={title,expected,priority,startTime,dueTime,reportRequested,evidenceRequired:reportRequested,counterLabel};
   // Change the future schedule without rewriting past occurrences.
-  if(converting){t.type=nextType;t.start=start;delete t.lastGenerated;const selectedToday=start===clock.date&&(nextType==='once'||['daily','weekly'].includes(nextType)&&days.includes(day(clock.date))||nextType==='monthly'&&monthDays.includes(Number(clock.date.slice(8))));let reused=nextType==='once'&&selectedToday?(current.find(r=>r.startDate===clock.date)||current.find(r=>r.type==='once')):null;for(let run of current){if(run===reused){run.type='once';run.dueDate=due;delete run.scheduleUntil;t.start=run.startDate;continue}let keep=selectedToday||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;if(start<=clock.date&&nextType!=='once')t.lastGenerated=clock.date}}
+  if(scheduleChanged){t.type=nextType;t.start=start;delete t.lastGenerated;const selectedToday=start===clock.date&&(nextType==='once'||['daily','weekly'].includes(nextType)&&days.includes(day(clock.date))||nextType==='monthly'&&(monthDays||[t.monthDay]).includes(Number(clock.date.slice(8))));let reused=nextType==='once'&&selectedToday?(current.find(r=>r.startDate===clock.date)||current.find(r=>r.type==='once')):null;for(let run of current){if(run===reused){run.type='once';run.dueDate=due;delete run.scheduleUntil;continue}let keep=selectedToday||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;if(start<=clock.date&&nextType!=='once')t.lastGenerated=clock.date}}
   if(nextType==='monthly'&&monthDays)t.monthDays=monthDays;else if(converting)delete t.monthDays;
   Object.assign(t,patch,{due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
   let completed=[];
   for(let r of current){if(r.scheduleUntil&&clock.date>=r.scheduleUntil)continue;Object.assign(r,patch);if(t.type==='once'&&r.type==='once'&&!r.scheduleUntil)r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
    if(mode==='plan'&&!reportRequested&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target)){updateRun(w,u,r.id,'progress',{version:r.version,actual:r.metrics.map(m=>m.actual)},clock);completed.push(r.id)}
   }
-  if(converting)materialize(w,clock);
+  if(scheduleChanged)materialize(w,clock);
   return{template:t,completed};
  }
  function deleteTask(w,u,id){
