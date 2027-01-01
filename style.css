@@ -164,4 +164,4 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 @media(max-width:700px){.summary-person-date #person{max-width:190px!important;flex-shrink:1}.dashboard-task .plan-stepper button{min-height:34px}}
 
 /* Respect conditional form visibility on small screens. */
-#taskForm [hidden]{display:none!important}
+#taskForm [hidden],#taskEditForm [hidden]{display:none!important}

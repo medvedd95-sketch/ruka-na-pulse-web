@@ -54,24 +54,27 @@ var PulseCore = (() => {
  function editTask(w,u,id,input,clock){
   assert(canEditMembers(role(w,u)),'Недостаточно прав');let t=w.templates.find(x=>x.id===id);assert(t&&t.active,'Задача не найдена');
   assert(Number(input.revision)===Number(t.revision||0),'Задача уже изменена, обновите экран.');
-  const current=w.runs.filter(r=>r.templateId===id&&!finalDone(r)&&r.status!=='cancelled'&&(r.type==='once'||r.startDate===clock.date));
+  const current=w.runs.filter(r=>r.templateId===id&&!finalDone(r)&&r.status!=='cancelled'&&(!r.scheduleUntil||clock.date<r.scheduleUntil)&&(r.type==='once'||r.startDate===clock.date));
+  const converting=taskMode(t)==='once'&&t.type==='once'&&input.type==='weekly',nextType=converting?'weekly':t.type;assert(!input.type||input.type===nextType,'Нельзя изменить вид задачи');
   assert(t.type!=='once'||current.length||t.start>clock.date,'Завершённая задача не редактируется');
-  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,due=t.type==='once'?str(input.due,10):t.due||'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
+  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,due=nextType==='once'?str(input.due,10):t.due||'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
   assert(title,'Укажите название');assert(['high','normal','low'].includes(priority),'Неверный приоритет');
   assert(time(startTime)&&time(dueTime),'Проверьте время');
-  if(t.type==='once'){if(!due)due=t.due||t.start;assert(validDate(due)&&due>=t.start,'Проверьте срок');if(due===t.start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
+  if(nextType==='once'){if(!due)due=t.due||t.start;assert(validDate(due)&&due>=t.start,'Проверьте срок');if(due===t.start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   let metrics=t.metrics||[],mode=taskMode(t),reportRequested=!!input.reportRequested;
   if(mode==='plan'){assert(Array.isArray(input.targets)&&input.targets.length===metrics.length,'Проверьте показатели');metrics=metrics.map((m,i)=>{let target=boundNum(input.targets[i],1,1000000);assert(Number.isInteger(target),'Укажите целое количество');return{...m,target}})}
   if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6&&input.metrics.length>=metrics.length,'Нельзя удалить существующий показатель');let next=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));assert(new Set(next.map(m=>m.name)).size===next.length,'Название каждого показателя должно быть уникальным');if(metrics.length||next.length>1)metrics=next}
   let counterLabel=mode==='actual'?metrics[0]?.name||str(input.counterLabel,50)||'Действия':t.counterLabel||'',days=t.days;
-  if(['daily','weekly'].includes(t.type)){days=[...new Set((Array.isArray(input.days)?input.days:[]).map(Number))];assert(days.length&&days.every(d=>Number.isInteger(d)&&d>=0&&d<=6),'Выберите дни недели')}
+  if(['daily','weekly'].includes(nextType)){days=[...new Set((Array.isArray(input.days)?input.days:[]).map(Number))];assert(days.length&&days.every(d=>Number.isInteger(d)&&d>=0&&d<=6),'Выберите дни недели')}
   const patch={title,expected,priority,startTime,dueTime,reportRequested,evidenceRequired:reportRequested,counterLabel};
-  // Only metadata and existing metric targets change. No assignee, report or history is transferred or removed.
+  // Change the future schedule without rewriting past occurrences.
+  if(converting){t.type='weekly';t.start=t.start>clock.date?t.start:clock.date;due='';delete t.lastGenerated;for(let run of current){let keep=days.includes(day(clock.date))||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;t.lastGenerated=clock.date}}
   Object.assign(t,patch,{due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
   let completed=[];
   for(let r of current){Object.assign(r,patch);if(t.type==='once')r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
    if(mode==='plan'&&!reportRequested&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target)){updateRun(w,u,r.id,'progress',{version:r.version,actual:r.metrics.map(m=>m.actual)},clock);completed.push(r.id)}
   }
+  if(converting)materialize(w,clock);
   return{template:t,completed};
  }
  function deleteTask(w,u,id){
@@ -103,7 +106,7 @@ var PulseCore = (() => {
  function periodRuns(w,u,r,date,clock){
   assert(validDate(date),'Неверная дата');let now=clock||{date};
   return w.runs.filter(t=>{
-    if(t.deleted||!userCanSee(r,u,t)||t.startDate>date||t.status==='cancelled')return false;
+    if(t.deleted||!userCanSee(r,u,t)||t.startDate>date||t.scheduleUntil&&date>=t.scheduleUntil||t.status==='cancelled')return false;
     let v=date===now.date?t:statusOn(t,date);
     let earlierClosed=(v.status==='done'||v.status==='review')&&t.submittedAt&&t.submittedAt.slice(0,10)<date;
     return !earlierClosed&&(dueToday(t,date)||t.type==='once'&&t.dueDate<date||t.submittedAt?.slice(0,10)===date||!!t.dayLog?.[date]||!!t.dayMarks?.[date]);
@@ -127,7 +130,7 @@ var PulseCore = (() => {
    r.dayLog[clock.date]={status:r.status,at:clock.localIso||clock.iso,metrics:clone(r.metrics),count:r.count||0,note:r.note||'',events:events.slice(-100)};
  }
  function updateRun(w,u,id,op,data,clock){
-  let original=w.runs.find(x=>x.id===id&&!x.deleted);assert(original,'Задача не найдена');let r=clone(original);const key=role(w,u),previousStatus=r.status;
+  let original=w.runs.find(x=>x.id===id&&!x.deleted);assert(original&&(!original.scheduleUntil||clock.date<original.scheduleUntil),'Задача не найдена');let r=clone(original);const key=role(w,u),previousStatus=r.status;
   assert(key&&userCanSee(key,u,r),'Недостаточно прав');assert(Number(data.version)===r.version,'Задача уже изменена, обновите экран.');
   const actor=r.assignee===u.email||canManage(key);assert(actor&&r.startDate<=clock.date,'Задача ещё не началась');
   r.mode=taskMode(r);r.count=Number(r.count||0);r.dayMarks=r.dayMarks||{};r.evidence=r.evidence||[];
