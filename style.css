@@ -165,3 +165,13 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 
 /* Respect conditional form visibility on small screens. */
 #taskForm [hidden],#taskEditForm [hidden]{display:none!important}
+
+.month-day-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.month-choice{position:relative;cursor:pointer;min-width:0}.month-choice input{position:absolute;opacity:0;width:100%;height:100%;inset:0;cursor:pointer;margin:0}.month-choice span{display:flex;align-items:center;justify-content:center;min-height:36px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--navy);font-weight:650}.month-choice input:checked+span{background:#e5efff;border-color:#1266e8;color:#0646a8}.month-choice input:focus-visible+span{outline:2px solid #1266e8;outline-offset:2px}
+
+/* Workspace deletion is a compact independent action beside the open button. */
+.workspace-card{display:flex;align-items:center;gap:8px;min-width:0}
+.workspace-card .workspace-open{flex:1;min-width:0;text-align:left;padding:4px;overflow-wrap:anywhere}
+.workspace-card .workspace-delete{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;border-color:transparent;background:transparent}
+.workspace-card .workspace-delete .ui-ico{width:20px;height:20px}
+.workspace-card .workspace-delete:hover,.workspace-card .workspace-delete:active{background:#fff1f2;border-color:#f6c6cb}
+.workspace-card button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}

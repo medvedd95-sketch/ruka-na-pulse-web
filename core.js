@@ -18,6 +18,7 @@ var PulseCore = (() => {
  const taskMode=t=>['plan','once','actual'].includes(t.mode)?t.mode:(t.metrics?.length?'plan':'once');
  const boundNum=(n,min,max)=>{n=Number(n);assert(Number.isFinite(n)&&n>=min&&n<=max,'Недопустимое количество');return n};
  function newWorkspace(id,name,ownerEmail){return{id,name,members:[{email:ownerEmail,name:'Владелец',role:'owner',active:true}],templates:[],runs:[],projects:[],notifications:[],createdAt:''}}
+ function monthChoices(input){let a=Array.isArray(input)?[...new Set(input.map(Number))]:[];assert(a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=31),'Выберите числа месяца');return a.sort((a,b)=>a-b)}
  function normalizeTask(w,u,input,clock,id){
   const r=role(w,u);assert(canManage(r),'Недостаточно прав');let title=str(input.title,140),assignee=email(input.assignee),type=input.type;
   assert(title,'Укажите название');assert(['once','daily','weekly','monthly','event'].includes(type),'Неизвестный тип задачи');
@@ -29,17 +30,18 @@ var PulseCore = (() => {
   if(type==='once'){if(!due)due=start;assert(validDate(due)&&due>=start,'Проверьте срок')}else{due='';assert(dueTime>=startTime,'Срок должен быть не раньше начала')}
   if(type==='once'&&start===due)assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   const mode=['plan','once','actual'].includes(input.mode)?input.mode:((input.metrics||[]).length?'plan':'once');
-  if(input.mode==='once')assert(['once','weekly'].includes(type),'Выберите один раз или дни недели');
+  if(input.mode==='once')assert(['once','daily','weekly','monthly'].includes(type),'Выберите расписание');
   let metrics=(mode==='plan'?(input.metrics||[]):[]).filter(m=>str(m.name)).slice(0,6).map(m=>({name:str(m.name,50),target:boundNum(m.target,1,1000000),unit:str(m.unit,20)}));
   if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6,'До 6 показателей');metrics=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));}
   if(input.mode==='plan')assert(metrics.length,'Добавьте плановый показатель');
   assert(new Set(metrics.map(m=>m.name)).size===metrics.length,'Название каждого показателя должно быть уникальным');
   let days=Array.isArray(input.days)?[...new Set(input.days.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=6))]:[1,2,3,4,5];
   if(type==='daily'||type==='weekly')assert(days.length,'Выберите дни недели');
+  const monthDays=type==='monthly'&&Array.isArray(input.monthDays)?monthChoices(input.monthDays):null;
   let projectId=str(input.projectId,80);if(projectId)assert(w.projects.some(p=>p.id===projectId),'Проект не найден');
-  return{id,title,assignee,type,start,due,startTime,dueTime,days,monthDay:Number(start.slice(8)),expected:str(input.expected,1000),priority:['high','normal','low'].includes(input.priority)?input.priority:'normal',mode,counterLabel:mode==='actual'?(metrics[0]?.name||str(input.counterLabel,50)||'Действия'):'',metrics,reportRequested:!!(input.reportRequested??input.evidenceRequired),evidenceRequired:!!(input.reportRequested??input.evidenceRequired),reviewRequired:false,projectId,eventKey:type==='event'?str(input.eventKey,100):'',active:true,createdBy:u.email,createdAt:clock.iso};
+  return{id,title,assignee,type,start,due,startTime,dueTime,days,monthDay:Number(start.slice(8)),...(monthDays?{monthDays}:{}),expected:str(input.expected,1000),priority:['high','normal','low'].includes(input.priority)?input.priority:'normal',mode,counterLabel:mode==='actual'?(metrics[0]?.name||str(input.counterLabel,50)||'Действия'):'',metrics,reportRequested:!!(input.reportRequested??input.evidenceRequired),evidenceRequired:!!(input.reportRequested??input.evidenceRequired),reviewRequired:false,projectId,eventKey:type==='event'?str(input.eventKey,100):'',active:true,createdBy:u.email,createdAt:clock.iso};
  }
- function willRun(t,d){if(!t.active||d<t.start||t.type==='event')return false;if(t.type==='once')return d===t.start;if(t.type==='daily'||t.type==='weekly')return t.days.includes(day(d));if(t.type==='monthly'){let x=new Date(d+'T00:00:00Z'),last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate();return x.getUTCDate()===Math.min(t.monthDay,last)}return false}
+ function willRun(t,d){if(!t.active||d<t.start||t.type==='event')return false;if(t.type==='once')return d===t.start;if(t.type==='daily'||t.type==='weekly')return t.days.includes(day(d));if(t.type==='monthly'){let x=new Date(d+'T00:00:00Z'),last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate();return Array.isArray(t.monthDays)?t.monthDays.includes(x.getUTCDate()):x.getUTCDate()===Math.min(t.monthDay,last)}return false}
  function makeRun(t,d,key=t.id+'@'+d){return {id:key,templateId:t.id,title:t.title,assignee:t.assignee,type:t.type,startDate:d,dueDate:t.type==='once'?t.due:d,startTime:t.startTime,dueTime:t.dueTime,expected:t.expected,priority:t.priority,mode:taskMode(t),counterLabel:t.counterLabel||'',count:0,metrics:t.metrics.map(m=>({...m,actual:0,...(taskMode(t)==='actual'?{ready:false}:{})})),reportRequested:!!(t.reportRequested??t.evidenceRequired),evidenceRequired:!!(t.reportRequested??t.evidenceRequired),reviewRequired:false,projectId:t.projectId,status:'new',evidence:[],note:'',dayMarks:{},dayLog:{},version:0,createdAt:t.createdAt,updatedAt:t.createdAt,submittedAt:'',reviewedAt:''}}
  function materialize(w,clock){
   const ids=new Set(w.runs.map(r=>r.id));let changed=false;
@@ -55,23 +57,26 @@ var PulseCore = (() => {
   assert(canEditMembers(role(w,u)),'Недостаточно прав');let t=w.templates.find(x=>x.id===id);assert(t&&t.active,'Задача не найдена');
   assert(Number(input.revision)===Number(t.revision||0),'Задача уже изменена, обновите экран.');
   const current=w.runs.filter(r=>r.templateId===id&&!finalDone(r)&&r.status!=='cancelled'&&(!r.scheduleUntil||clock.date<r.scheduleUntil)&&(r.type==='once'||r.startDate===clock.date));
-  const converting=taskMode(t)==='once'&&t.type==='once'&&input.type==='weekly',nextType=converting?'weekly':t.type;assert(!input.type||input.type===nextType,'Нельзя изменить вид задачи');
+  const nextType=input.type||t.type,converting=nextType!==t.type;assert(!converting||t.type!=='event'&&['once','daily','weekly','monthly'].includes(nextType),'Нельзя изменить вид задачи');
   assert(t.type!=='once'||current.length||t.start>clock.date,'Завершённая задача не редактируется');
-  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,due=nextType==='once'?str(input.due,10):t.due||'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
+  let title=str(input.title,140),expected=str(input.expected,1000),priority=input.priority,start=converting?(nextType==='once'?str(input.start,10)||clock.date:(t.start>clock.date?t.start:clock.date)):t.start,due=nextType==='once'?str(input.due,10):'',startTime=str(input.startTime,5),dueTime=str(input.dueTime,5);
+  assert(!converting||validDate(start)&&start>=clock.date,'Проверьте дату начала');
   assert(title,'Укажите название');assert(['high','normal','low'].includes(priority),'Неверный приоритет');
   assert(time(startTime)&&time(dueTime),'Проверьте время');
-  if(nextType==='once'){if(!due)due=t.due||t.start;assert(validDate(due)&&due>=t.start,'Проверьте срок');if(due===t.start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
+  if(nextType==='once'){if(!due)due=converting?start:t.due||start;assert(validDate(due)&&due>=start,'Проверьте срок');if(due===start)assert(dueTime>=startTime,'Срок должен быть не раньше начала')}else assert(dueTime>=startTime,'Срок должен быть не раньше начала');
   let metrics=t.metrics||[],mode=taskMode(t),reportRequested=!!input.reportRequested;
   if(mode==='plan'){assert(Array.isArray(input.targets)&&input.targets.length===metrics.length,'Проверьте показатели');metrics=metrics.map((m,i)=>{let target=boundNum(input.targets[i],1,1000000);assert(Number.isInteger(target),'Укажите целое количество');return{...m,target}})}
   if(mode==='actual'&&Array.isArray(input.metrics)&&input.metrics.length){assert(input.metrics.length<=6&&input.metrics.length>=metrics.length,'Нельзя удалить существующий показатель');let next=input.metrics.map(m=>({name:str(m.name,50)||'Количество',unit:str(m.unit,20)}));assert(new Set(next.map(m=>m.name)).size===next.length,'Название каждого показателя должно быть уникальным');if(metrics.length||next.length>1)metrics=next}
   let counterLabel=mode==='actual'?metrics[0]?.name||str(input.counterLabel,50)||'Действия':t.counterLabel||'',days=t.days;
   if(['daily','weekly'].includes(nextType)){days=[...new Set((Array.isArray(input.days)?input.days:[]).map(Number))];assert(days.length&&days.every(d=>Number.isInteger(d)&&d>=0&&d<=6),'Выберите дни недели')}
+  let monthDays=t.monthDays;if(nextType==='monthly'){if(Array.isArray(input.monthDays))monthDays=monthChoices(input.monthDays);else if(converting)assert(false,'Выберите числа месяца');if(!converting&&!t.monthDays&&monthDays?.length===1&&monthDays[0]===t.monthDay)monthDays=undefined}
   const patch={title,expected,priority,startTime,dueTime,reportRequested,evidenceRequired:reportRequested,counterLabel};
   // Change the future schedule without rewriting past occurrences.
-  if(converting){t.type='weekly';t.start=t.start>clock.date?t.start:clock.date;due='';delete t.lastGenerated;for(let run of current){let keep=days.includes(day(clock.date))||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;t.lastGenerated=clock.date}}
+  if(converting){t.type=nextType;t.start=start;delete t.lastGenerated;const selectedToday=start===clock.date&&(nextType==='once'||['daily','weekly'].includes(nextType)&&days.includes(day(clock.date))||nextType==='monthly'&&monthDays.includes(Number(clock.date.slice(8))));let reused=nextType==='once'&&selectedToday?(current.find(r=>r.startDate===clock.date)||current.find(r=>r.type==='once')):null;for(let run of current){if(run===reused){run.type='once';run.dueDate=due;delete run.scheduleUntil;t.start=run.startDate;continue}let keep=selectedToday||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;if(start<=clock.date&&nextType!=='once')t.lastGenerated=clock.date}}
+  if(nextType==='monthly'&&monthDays)t.monthDays=monthDays;else if(converting)delete t.monthDays;
   Object.assign(t,patch,{due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
   let completed=[];
-  for(let r of current){Object.assign(r,patch);if(t.type==='once')r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
+  for(let r of current){if(r.scheduleUntil&&clock.date>=r.scheduleUntil)continue;Object.assign(r,patch);if(t.type==='once'&&r.type==='once'&&!r.scheduleUntil)r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
    if(mode==='plan'&&!reportRequested&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target)){updateRun(w,u,r.id,'progress',{version:r.version,actual:r.metrics.map(m=>m.actual)},clock);completed.push(r.id)}
   }
   if(converting)materialize(w,clock);
@@ -155,7 +160,7 @@ var PulseCore = (() => {
     else if(op==='status'){assert(['new','work','waiting'].includes(data.status),'Недопустимый статус');r.status=data.status;if(r.mode==='once'&&['new','work'].includes(r.status))delete r.dayMarks[clock.date];if(Object.prototype.hasOwnProperty.call(data,'note'))r.note=str(data.note,2000)}
     else if(op==='dayUndo'){assert(markForDay(r,clock.date),'День не закрыт');delete r.dayMarks[clock.date]}
     else if(['progress','submit','dayDone','waitDay'].includes(op)){
-     if(['dayDone','waitDay'].includes(op))assert(r.mode==='once'&&(r.type==='once'||r.type==='weekly'&&r.startDate===clock.date),'Отметка дня только для разовых задач');
+     if(['dayDone','waitDay'].includes(op))assert(r.mode==='once'&&(r.type==='once'||['weekly','monthly','daily'].includes(r.type)&&r.startDate===clock.date),'Отметка дня только для разовых задач');
      if(data.actual!==undefined){assert(Array.isArray(data.actual)&&data.actual.length===r.metrics.length,'Проверьте показатели');r.metrics.forEach((m,i)=>{m.actual=boundNum(data.actual[i],0,10000000);if(r.mode==='actual')assert(Number.isInteger(m.actual),'Введите целое число')});if(r.mode==='actual'&&r.metrics.length)r.count=r.metrics[0].actual}
      if(r.mode==='actual'&&data.count!==undefined){assert(!r.metrics.length,'Обновите приложение для многопоказательной задачи');r.count=boundNum(data.count,0,10000000);assert(Number.isInteger(r.count),'Введите целое число')}
      if(r.status==='new')r.status='work';
