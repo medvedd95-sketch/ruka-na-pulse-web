@@ -57,6 +57,8 @@ var PulseCore = (() => {
  function editTask(w,u,id,input,clock){
   assert(canEditMembers(role(w,u)),'Недостаточно прав');let t=w.templates.find(x=>x.id===id);assert(t&&t.active,'Задача не найдена');
   assert(Number(input.revision)===Number(t.revision||0),'Задача уже изменена, обновите экран.');
+  const previousAssignee=t.assignee,assignee=Object.prototype.hasOwnProperty.call(input,'assignee')?email(input.assignee):previousAssignee,reassigned=assignee!==previousAssignee;
+  if(reassigned)assert(w.members.some(m=>m.email===assignee&&m.active),'Выберите действующего сотрудника');
   const current=w.runs.filter(r=>r.templateId===id&&!finalDone(r)&&r.status!=='cancelled'&&(!r.scheduleUntil||clock.date<r.scheduleUntil)&&(r.type==='once'||r.startDate===clock.date));
   const nextType=input.type||t.type,converting=nextType!==t.type;assert(!converting||t.type!=='event'&&['once','daily','weekly','monthly'].includes(nextType),'Нельзя изменить вид задачи');
   assert(t.type!=='once'||current.length||t.start>clock.date,'Завершённая задача не редактируется');
@@ -75,13 +77,26 @@ var PulseCore = (() => {
   // Change the future schedule without rewriting past occurrences.
   if(scheduleChanged){t.type=nextType;t.start=start;delete t.lastGenerated;const selectedToday=start===clock.date&&(nextType==='once'||['daily','weekly'].includes(nextType)&&days.includes(day(clock.date))||nextType==='monthly'&&(monthDays||[t.monthDay]).includes(Number(clock.date.slice(8))));let reused=nextType==='once'&&selectedToday?(current.find(r=>r.startDate===clock.date)||current.find(r=>r.type==='once')):null;for(let run of current){if(run===reused){run.type='once';run.dueDate=due;delete run.scheduleUntil;continue}let keep=selectedToday||run.status!=='new'||!!run.dayLog?.[clock.date]||markForDay(run,clock.date);run.scheduleUntil=keep?datePlus(clock.date,1):clock.date;if(keep)run.dueDate=clock.date;if(start<=clock.date&&nextType!=='once')t.lastGenerated=clock.date}}
   if(nextType==='monthly'&&monthDays)t.monthDays=monthDays;else if(converting)delete t.monthDays;
-  Object.assign(t,patch,{due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
+  Object.assign(t,patch,{assignee,due,metrics,days,revision:Number(t.revision||0)+1,editedAt:clock.iso});
   let completed=[];
-  for(let r of current){if(r.scheduleUntil&&clock.date>=r.scheduleUntil)continue;Object.assign(r,patch);if(t.type==='once'&&r.type==='once'&&!r.scheduleUntil)r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
+  for(let r of current){if(r.scheduleUntil&&clock.date>=r.scheduleUntil)continue;
+   if(reassigned&&!r.scheduleUntil){
+    if(r.startDate<clock.date){
+     // The old occurrence is visible only before transfer day; the successor keeps current progress and today's report.
+     const successor=clone(r);r.scheduleUntil=clock.date;r.version++;
+     successor.id=r.id+':transfer:'+t.revision;successor.startDate=clock.date;
+     successor.dayLog=Object.fromEntries(Object.entries(successor.dayLog||{}).filter(([date])=>date===clock.date));
+     successor.dayMarks=Object.fromEntries(Object.entries(successor.dayMarks||{}).filter(([date])=>date===clock.date));
+     successor.evidence=(successor.evidence||[]).filter(e=>e.date?e.date===clock.date:e.addedAt?.slice(0,10)===clock.date);
+     w.runs.push(successor);r=successor;
+    }
+    r.assignee=assignee;
+   }
+   Object.assign(r,patch);if(t.type==='once'&&r.type==='once'&&!r.scheduleUntil)r.dueDate=due;if(mode==='plan')r.metrics=r.metrics.map((m,i)=>({...m,target:metrics[i].target}));else if(mode==='actual'&&metrics.length){let old=r.metrics;r.metrics=metrics.map((m,i)=>({...m,actual:old[i]?.actual??(!old.length&&i===0?Number(r.count||0):0),ready:old[i]?.ready===true}));r.count=r.metrics[0].actual}r.updatedAt=clock.iso;r.version++;
    if(mode==='plan'&&!reportRequested&&r.metrics.length&&r.metrics.every(m=>m.actual>=m.target)){updateRun(w,u,r.id,'progress',{version:r.version,actual:r.metrics.map(m=>m.actual)},clock);completed.push(r.id)}
   }
   if(scheduleChanged)materialize(w,clock);
-  return{template:t,completed};
+  return{template:t,completed,reassigned,previousAssignee};
  }
  function deleteTask(w,u,id){
   assert(role(w,u)==='owner','Удалять задачи может только владелец');let t=w.templates.find(x=>x.id===id&&!x.deleted);assert(t,'Задача не найдена');
