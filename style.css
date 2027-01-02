@@ -183,3 +183,5 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .task-filter-btn span{display:inline-flex;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;border-radius:12px;background:#d7e3f2;color:#234b7d;font-size:11px}
 .task-filter-btn[data-task-tab="done"] span{background:#d9ede1;color:#15773e}
 @media(max-width:700px){.task-filter{max-width:none}}
+
+.dashboard-task .task-meta{column-gap:5px;row-gap:2px;align-items:center;flex-wrap:wrap}.dashboard-task .task-meta .task-schedule{display:inline;margin:0;font-size:11px;line-height:1.2;white-space:normal;min-width:0}

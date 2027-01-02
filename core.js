@@ -9,6 +9,7 @@ var PulseCore = (() => {
  const day=d=>new Date(d+'T00:00:00Z').getUTCDay();
  const time=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
  const email=v=>str(v,254).toLowerCase();
+ const mailboxKey=v=>{let e=email(v);return /^[a-z0-9.]+@gmail\.com$/.test(e)?e.split('@')[0].replace(/\./g,'')+'@gmail.com':e};
  const validEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
  const clone=v=>JSON.parse(JSON.stringify(v));
  const role=(w,u)=>u.owner?'owner':(w.members.find(m=>m.email===u.email&&m.active)?.role||'');
@@ -182,10 +183,29 @@ var PulseCore = (() => {
  function setTelegramChat(w,u,value){let m=w.members.find(x=>x.email===u.email&&x.active);assert(role(w,u)&&m,'Сотрудник недоступен');Object.assign(m,telegramChatFields(w,m,value));return{chatId:m.telegramChatId,verified:m.telegramVerified}}
  function visibleMember(m,r,u){if(canEditMembers(r)||m.email===u.email)return m;let copy={...m};delete copy.telegramChatId;delete copy.telegramVerified;return copy}
  function snapshot(w,u,clock,date=clock.date){let r=role(w,u);assert(r,'Доступ отозван');let runs=periodRuns(w,u,r,date,clock);return{id:w.id,name:w.name,role:r,clock,date,reportTime:w.reportTime||'20:00',me:u,members:(canManage(r)?w.members:w.members.filter(m=>m.email===u.email)).map(m=>visibleMember(m,r,u)),runs,templates:w.templates.filter(t=>!t.deleted&&(canManage(r)||t.assignee===u.email)),projects:canManage(r)?w.projects:w.projects.filter(p=>w.templates.some(t=>t.projectId===p.id&&t.assignee===u.email)),stats:dayStats(runs,date,clock),notifications:w.notifications.filter(n=>n.user===u.email).slice(-100)}}
- function saveMember(w,u,input){let r=role(w,u);assert(canEditMembers(r),'Недостаточно прав');let em=email(input.email);assert(validEmail(em),'Неверный email');let old=w.members.find(m=>m.email===em);assert(old?.role!=='owner'&&!(em===u.email),'Нельзя изменить владельца или себя');assert(['admin','manager','operator'].includes(input.role),'Роль не допускается');if(r==='admin')assert(input.role!=='admin'&&old?.role!=='admin','Администраторов назначает владелец');let m={email:em,name:str(input.name,100)||em,role:input.role,active:input.active!==false};if(Object.prototype.hasOwnProperty.call(input,'telegramChatId'))Object.assign(m,telegramChatFields(w,old,input.telegramChatId));if(old)Object.assign(old,m);else w.members.push(m);return m}
+ function saveMember(w,u,input){
+  let r=role(w,u);assert(canEditMembers(r),'Недостаточно прав');let em=email(input.email),original=email(input.originalEmail||''),old=w.members.find(m=>m.email===(original||em));
+  assert(validEmail(em),'Неверный email');assert(!original||old,'Сотрудник уже изменён. Обновите список.');assert(old?.role!=='owner'&&old?.email!==u.email&&mailboxKey(em)!==mailboxKey(u.email),'Нельзя изменить владельца или себя');
+  assert(['admin','manager','operator'].includes(input.role),'Роль не допускается');if(r==='admin')assert(input.role!=='admin'&&old?.role!=='admin','Администраторов назначает владелец');
+  if(!old||old.email!==em)assert(!w.members.some(m=>m!==old&&mailboxKey(m.email)===mailboxKey(em)),'Сотрудник с этой почтой уже существует');
+  let rename=!!old&&old.email!==em,otherMailbox=rename&&mailboxKey(old.email)!==mailboxKey(em);
+  if(rename)assert(r==='owner','Почту сотрудника может менять только владелец');
+  let m={email:em,name:str(input.name,100)||em,role:input.role,active:input.active!==false};if(Object.prototype.hasOwnProperty.call(input,'telegramChatId'))Object.assign(m,telegramChatFields(w,old,input.telegramChatId));
+  if(rename){
+    // Assignment follows the employee; historical authors and actions retain their original recorded identity.
+    let prev=old.email;
+    for(let t of [...w.templates,...w.runs])if(t.assignee===prev)t.assignee=em;
+    for(let notice of w.notifications||[]){
+      if(notice.user===prev){let prefix=notice.kind+':'+notice.runId+':'+prev+':';if(typeof notice.key==='string'&&notice.key.startsWith(prefix))notice.key=notice.kind+':'+notice.runId+':'+em+':'+notice.key.slice(prefix.length);notice.user=em;if(otherMailbox&&notice.tgState==='pending')notice.tgState='discarded'}
+      if(notice.metric?.assignee===prev)notice.metric.assignee=em;
+    }
+    if(otherMailbox)m.telegramVerified=false;
+  }
+  if(old)Object.assign(old,m);else w.members.push(m);return m
+ }
  function setAvatar(w,u,input){let r=role(w,u),em=email(input?.email||u.email),m=w.members.find(x=>x.email===em&&x.active);assert(r&&m,'Сотрудник недоступен');assert(em===u.email||r==='owner'||r==='admin'&&m.role!=='owner'&&m.role!=='admin','Недостаточно прав');let v=input?.avatar;assert(typeof v==='string'&&(v===''||v.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v)),'Некорректное изображение');if(v)m.avatar=v;else delete m.avatar;return true}
  function setTimezone(w,u,input){let r=role(w,u),em=email(input?.email||u.email);assert(r&&em===u.email,'Можно настроить только свой часовой пояс');let m=w.members.find(x=>x.email===u.email&&x.active);assert(m,'Сотрудник недоступен');let offset=input?.offset;assert(Number.isInteger(offset)&&offset>=2&&offset<=12,'Выберите часовой пояс от UTC+2 до UTC+12');m.timezoneOffset=offset;return offset}
  function newProject(w,u,input,id,clock){assert(canManage(role(w,u)),'Недостаточно прав');let title=str(input.title,100),due=str(input.due,10);assert(title&&validDate(due)&&due>=clock.date,'Проверьте название и срок проекта');let p={id,title,description:str(input.description,1000),due,createdAt:clock.iso,createdBy:u.email};w.projects.push(p);return p}
- return {clone,email,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,deleteTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
+ return {clone,email,mailboxKey,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,deleteTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
 })();
 if(typeof module!=='undefined')module.exports=PulseCore;
