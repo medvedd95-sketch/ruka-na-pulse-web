@@ -185,3 +185,25 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 @media(max-width:700px){.task-filter{max-width:none}}
 
 .dashboard-task .task-meta{column-gap:5px;row-gap:2px;align-items:center;flex-wrap:wrap}.dashboard-task .task-meta .task-schedule{display:inline;margin:0;font-size:11px;line-height:1.2;white-space:normal;min-width:0}
+
+/* The daily dashboard fills the viewport; only task lists scroll. */
+.dashboard-shell{display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden}
+.dashboard-shell>.pulse-header,.dashboard-shell>.pulse-nav{flex:none}
+.dashboard-shell>.pulse-nav{width:100%}
+.dashboard-shell>.main{flex:1;min-height:0;display:flex;flex-direction:column}
+.dashboard-shell .content:has(.today-page){flex:1;min-height:0;display:flex;flex-direction:column;width:100%;margin:0 auto;padding-bottom:8px}
+.today-page{display:flex;flex-direction:column;flex:1;min-height:0}
+.today-page>.compact-summary,.today-page>.task-filter{flex:none}
+.today-page>.task-sections{flex:1;min-height:0;align-items:stretch;overflow:hidden}
+.today-page .task-group{display:flex;flex-direction:column;min-height:0}
+.today-page .task-column-header{flex:none}
+.today-page .task-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;align-content:start;padding:2px 3px 8px}
+@media(max-width:1050px){
+ .dashboard-shell>.pulse-nav{position:static;order:1}
+ .dashboard-shell .content:has(.today-page){padding-bottom:0}
+ .today-page>.task-sections{display:block;overflow-y:auto;overscroll-behavior-y:contain;padding:0 3px 8px}
+ .today-page .task-group{display:block}
+ .today-page .task-group+.task-group{margin-top:16px}
+ .today-page .task-list{overflow:visible;padding:2px 0 8px}
+ .today-page .task-column-header{position:sticky;top:0;z-index:2;background:#f4f6fa;padding:3px 0 1px}
+}
