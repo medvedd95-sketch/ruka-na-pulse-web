@@ -133,7 +133,17 @@ var PulseCore = (() => {
     return !earlierClosed&&(dueToday(t,date)||t.type==='once'&&t.dueDate<date||t.submittedAt?.slice(0,10)===date||!!t.dayLog?.[date]||!!t.dayMarks?.[date]);
   }).map(t=>dayView(t,date,now));
  }
- function dayStats(runs,date,clock){let planned=runs.filter(t=>t.status!=='cancelled'&&(t.forDate===date||dueToday(t,date)||t.type==='once'&&t.startDate<=date&&!finalDone(t)||t.submittedAt?.slice(0,10)===date||markForDay(t,date)));let done=planned.filter(t=>t.dayReady||completedOn(t,date)).length;return{total:planned.length,done,review:0,late:planned.filter(t=>late(t,clock)).length,progress:planned.length?Math.round(planned.reduce((a,t)=>a+(completedOn(t,date)?100:percent(t)),0)/planned.length):0}}
+ // Each actual indicator is an independent daily task; plan cards and one-off cards count once.
+ function taskUnits(t,date,clock){
+  let closed=completedOn(t,date),multi=taskMode(t)==='actual'&&t.metrics?.length,total=multi?t.metrics.length:1;
+  let done=closed?total:multi?t.metrics.filter(m=>m.ready).length:0;
+  return{total,done,late:late(t,clock)?total-done:0,points:multi?done*100:closed?100:percent(t)}
+ }
+ function dayStats(runs,date,clock){
+  let planned=runs.filter(t=>t.status!=='cancelled'&&(t.forDate===date||dueToday(t,date)||t.type==='once'&&t.startDate<=date&&!finalDone(t)||t.submittedAt?.slice(0,10)===date||markForDay(t,date)));
+  let s=planned.reduce((a,t)=>{let x=taskUnits(t,date,clock);a.total+=x.total;a.done+=x.done;a.late+=x.late;a.points+=x.points;return a},{total:0,done:0,late:0,points:0});
+  return{total:s.total,done:s.done,review:0,late:s.late,progress:s.total?Math.round(s.points/s.total):0}
+ }
  function addReports(r,data,clock){
    let input=Array.isArray(data.evidences)?data.evidences:(data.evidence?[data.evidence]:[]);
    assert(input.length<=10,'До 10 вложений или ссылок за раз');
@@ -221,6 +231,6 @@ var PulseCore = (() => {
  function setAvatar(w,u,input){let r=role(w,u),em=email(input?.email||u.email),m=w.members.find(x=>x.email===em&&x.active);assert(r&&m,'Сотрудник недоступен');assert(em===u.email||r==='owner'||r==='admin'&&m.role!=='owner'&&m.role!=='admin','Недостаточно прав');let v=input?.avatar;assert(typeof v==='string'&&(v===''||v.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v)),'Некорректное изображение');if(v)m.avatar=v;else delete m.avatar;return true}
  function setTimezone(w,u,input){let r=role(w,u),em=email(input?.email||u.email);assert(r&&em===u.email,'Можно настроить только свой часовой пояс');let m=w.members.find(x=>x.email===u.email&&x.active);assert(m,'Сотрудник недоступен');let offset=input?.offset;assert(Number.isInteger(offset)&&offset>=2&&offset<=12,'Выберите часовой пояс от UTC+2 до UTC+12');m.timezoneOffset=offset;return offset}
  function newProject(w,u,input,id,clock){assert(canManage(role(w,u)),'Недостаточно прав');let title=str(input.title,100),due=str(input.due,10);assert(title&&validDate(due)&&due>=clock.date,'Проверьте название и срок проекта');let p={id,title,description:str(input.description,1000),due,createdAt:clock.iso,createdBy:u.email};w.projects.push(p);return p}
- return {clone,email,mailboxKey,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,deleteTask,materialize,trigger,percent,late,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
+ return {clone,email,mailboxKey,validEmail,validDate,role,canManage,canEditMembers,newWorkspace,createTask,editTask,deleteTask,materialize,trigger,percent,late,taskUnits,dayStats,periodRuns,updateRun,snapshot,saveMember,setAvatar,setTimezone,setTelegramChat,telegramChatId,newProject,userCanSee,taskMode,wantsReport,dayView,completedOn,markForDay,finalDone};
 })();
 if(typeof module!=='undefined')module.exports=PulseCore;
