@@ -175,3 +175,11 @@ body.action-busy::after{content:'Выполняем…';position:fixed;z-index:1
 .workspace-card .workspace-delete .ui-ico{width:20px;height:20px}
 .workspace-card .workspace-delete:hover,.workspace-card .workspace-delete:active{background:#fff1f2;border-color:#f6c6cb}
 .workspace-card button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Daily task views keep the summary above both lists. */
+.task-filter{display:flex;gap:4px;padding:3px;margin-top:8px;max-width:380px;background:#e6edf5;border-radius:10px}
+.task-filter-btn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:5px 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:#4e627d;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:none}
+.task-filter-btn.selected{background:#fff;color:#183a66;border-color:#cddced;box-shadow:0 1px 3px #162b4514}
+.task-filter-btn span{display:inline-flex;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;border-radius:12px;background:#d7e3f2;color:#234b7d;font-size:11px}
+.task-filter-btn[data-task-tab="done"] span{background:#d9ede1;color:#15773e}
+@media(max-width:700px){.task-filter{max-width:none}}
